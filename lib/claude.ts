@@ -9,6 +9,11 @@ import type { BriefParagraph, ParagraphKeyword, Source } from "@/types";
 const MODEL = "claude-haiku-5-5";
 const MIN_WORDS_BETWEEN_KEYWORDS = 15;
 const GENERATION_ATTEMPTS = 2;
+/** Hard cap on all Claude attempts together, so the cron still has time to store the brief and send the digest. */
+const GENERATION_BUDGET_MS = 100_000;
+const ATTEMPT_TIMEOUT_MS = 60_000;
+/** Not worth starting another attempt with less time than this left. */
+const MIN_ATTEMPT_MS = 20_000;
 
 let _anthropic: Anthropic | null = null;
 
@@ -115,7 +120,7 @@ export interface DailySummaryResult {
 }
 
 /** One request to Claude; throws on refusal, truncation or an unpublishable brief. */
-async function requestBrief(sources: Source[]): Promise<DailySummaryResult> {
+async function requestBrief(sources: Source[], timeoutMs: number): Promise<DailySummaryResult> {
   const articles = sources.map((s) => `- ${s.title} (${s.sourceName}): ${s.url}`).join("\n");
 
   const message = await getAnthropic().messages.create(
@@ -129,7 +134,8 @@ async function requestBrief(sources: Source[]): Promise<DailySummaryResult> {
       },
       messages: [{ role: "user", content: `Today's ${sources.length} articles:\n${articles}` }],
     },
-    { timeout: 45_000, maxRetries: 1 }
+    // Retries are handled by generateDailySummary within its time budget, not by the SDK.
+    { timeout: timeoutMs, maxRetries: 0 }
   );
 
   const { input_tokens, output_tokens } = message.usage;
@@ -160,11 +166,20 @@ async function requestBrief(sources: Source[]): Promise<DailySummaryResult> {
   };
 }
 
-export async function generateDailySummary(sources: Source[]): Promise<DailySummaryResult> {
+export async function generateDailySummary(
+  sources: Source[],
+  budgetMs: number = GENERATION_BUDGET_MS
+): Promise<DailySummaryResult> {
+  const deadline = Date.now() + budgetMs;
   let lastError: unknown;
   for (let attempt = 1; attempt <= GENERATION_ATTEMPTS; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining < MIN_ATTEMPT_MS) {
+      console.warn(`Claude brief generation: skipping attempt ${attempt}, only ${remaining}ms of budget left`);
+      break;
+    }
     try {
-      return await requestBrief(sources);
+      return await requestBrief(sources, Math.min(ATTEMPT_TIMEOUT_MS, remaining));
     } catch (err) {
       lastError = err;
       if (attempt < GENERATION_ATTEMPTS) console.warn("Claude brief generation failed; retrying once", err);

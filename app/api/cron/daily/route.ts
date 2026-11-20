@@ -10,8 +10,9 @@ import { getTodayDateString } from "@/lib/date";
 import type { Source } from "@/types";
 import type { Json } from "@/types/supabase";
 
-// Brief + digest in one run; digest can take time with many subscribers.
-export const maxDuration = 120;
+// Brief + digest in one run. Claude is capped at ~100s (lib/claude.ts), leaving the rest
+// for RSS, storage and the digest (which sends ~2 emails/sec).
+export const maxDuration = 300;
 
 /** Extract URLs from yesterday's brief sources for deduplication. */
 async function getYesterdayBriefUrls(): Promise<Set<string>> {
