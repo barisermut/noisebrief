@@ -49,3 +49,7 @@ yarn-error.log*
 next-env.d.ts
 .cursor/
 .cursorrules
+
+# Claude Code (local tooling; .claude/skills is committed)
+.claude/worktrees/
+.claude/email-preview/
