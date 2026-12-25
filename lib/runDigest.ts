@@ -1,7 +1,7 @@
 import { normalizeBriefRowFields } from "@/lib/brief-row";
 import { isPublishableBrief } from "@/lib/brief-guard";
 import { getTodayDateString } from "@/lib/date";
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { ADMIN_TIMEOUT_MS, getSupabaseAdmin } from "@/lib/supabase";
 import { maskEmail } from "@/lib/maskEmail";
 import { EmailSendError, sendDigestEmail, type DigestBrief } from "@/lib/resend";
 import { normalizeParagraphs } from "@/types/brief";
@@ -60,7 +60,8 @@ async function getActiveSubscribers(): Promise<Subscriber[]> {
       .not("confirmed_at", "is", null)
       .order("subscribed_at", { ascending: true })
       .order("id", { ascending: true })
-      .range(all.length, all.length + PAGE_SIZE - 1);
+      .range(all.length, all.length + PAGE_SIZE - 1)
+      .abortSignal(AbortSignal.timeout(ADMIN_TIMEOUT_MS));
     if (error) throw error;
     all.push(...data);
     if (data.length < PAGE_SIZE) return all;
@@ -115,6 +116,8 @@ export async function runDigest(deadline: number): Promise<DigestResult> {
     .from("daily_briefs")
     .select("date, title, paragraphs, summary")
     .eq("date", getTodayDateString())
+    // Covers the client's automatic retries of reads too, so a stall can't outlast the route.
+    .abortSignal(AbortSignal.timeout(ADMIN_TIMEOUT_MS))
     .maybeSingle();
 
   if (briefError) {

@@ -84,6 +84,17 @@ describe("runDigest", () => {
     expect(await runDigest(soon())).toMatchObject({ ok: true, skipped: 1001 });
   });
 
+  it("gives up quickly when the database stops answering", async () => {
+    mock.state.databaseStalled = true;
+    const startedAt = Date.now();
+    try {
+      expect(await runDigest(soon())).toMatchObject({ ok: false, reason: "brief_fetch_error" });
+    } finally {
+      mock.state.databaseStalled = false;
+    }
+    expect(Date.now() - startedAt).toBeLessThan(8_000);
+  }, 15_000);
+
   it("says why it could not start", async () => {
     setSubscribers(subscriber("a@example.com"));
     mock.state.tables.daily_briefs = [];

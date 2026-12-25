@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 
 /** A stalled database must not use up the cron's whole time limit. */
-const ADMIN_TIMEOUT_MS = 10_000;
+export const ADMIN_TIMEOUT_MS = 5_000;
 
 let _admin: SupabaseClient<Database> | null = null;
 let _public: SupabaseClient<Database> | null = null;

@@ -5,7 +5,7 @@ import { digestProblem, runDigest } from "@/lib/runDigest";
 
 export const maxDuration = 60;
 /** Stop starting batches here: the last batch (with one retry) and the alert still have to fit. */
-const DIGEST_DEADLINE_MS = 30_000;
+const DIGEST_DEADLINE_MS = 25_000;
 
 /** Manual re-run of the digest only. Subscribers who already got today's digest are skipped. */
 export async function GET(request: Request) {

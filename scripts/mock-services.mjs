@@ -138,6 +138,8 @@ export async function startMockServices({ port = 0, briefs = [], subscribers = [
     tables: { daily_briefs: briefs, email_subscribers: subscribers },
     /** @type {Set<string>} */
     brokenTables: new Set(),
+    /** Accept database requests but never answer them. */
+    databaseStalled: false,
     claudeDown: false,
     /** @type {{ to: string; subject: string; html: string; key: string | undefined }[]} */
     emails: [],
@@ -149,6 +151,7 @@ export async function startMockServices({ port = 0, briefs = [], subscribers = [
       let text = "";
       for await (const chunk of request) text += chunk;
       const body = text ? JSON.parse(text) : null;
+      if (url.pathname.startsWith("/rest/v1/") && state.databaseStalled) return;
       if (url.pathname.startsWith("/rest/v1/")) reply = handleDatabase(state, request, url, body);
       else if (url.pathname === "/emails" && request.method === "GET") reply = [200, state.emails];
       else if (url.pathname === "/emails") reply = handleEmail(state, request, body);
