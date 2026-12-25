@@ -17,8 +17,9 @@ export function SubscribePill({ onExpandedChange }: { onExpandedChange?: (expand
   const showInput = state === "expanded" || state === "loading";
 
   useEffect(() => {
-    onExpandedChange?.(showInput);
-  }, [showInput, onExpandedChange]);
+    // The error message is as wide as the open form, so the header makes room for both.
+    onExpandedChange?.(showInput || state === "error");
+  }, [showInput, state, onExpandedChange]);
 
   const idleButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
