@@ -1,8 +1,13 @@
-@AGENTS.md
-
 # Rules for this repo
 
-To check a change, use the `verify` skill (`.claude/skills/verify/SKILL.md`).
+Noisebrief is one Next.js 16 app (App Router, TypeScript, npm).
+
+Read `AGENTS.md` only when you set up a Cursor Cloud VM or a local Supabase, or need to know which services and keys a feature uses.
+
+- `node scripts/check.mjs` runs the typecheck, lint and tests. A Stop hook runs it when you finish, if relevant files changed.
+- To check a change end to end, use the `verify` skill (`.claude/skills/verify/SKILL.md`).
+- Build and start the app through `node scripts/with-mock.mjs <command>`, which uses fake Supabase, Resend and Claude servers. Build through it before starting through it: `NEXT_PUBLIC_*` values are baked into the build, so a normal build reads production. Only one can run at a time.
+- The fake database (`scripts/mock-services.mjs`) supports only the filters the app uses. Extend it when you add a new kind of query.
 
 ## Safety
 - Assume `.env.local` points at production. Never use it to call `/api/cron/*` or `/api/subscribe`, write to Supabase or send email. Run the app through `scripts/with-mock.mjs` instead.
