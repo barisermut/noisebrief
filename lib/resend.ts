@@ -1,4 +1,5 @@
 import type { BriefParagraph } from "@/types/brief";
+import { linkSegments } from "@/lib/keywords";
 import { maskEmail } from "@/lib/maskEmail";
 import { EMAIL_FROM, EMAIL_REPLY_TO, getResendClient, escapeHtml } from "@/lib/email-utils";
 import { getSiteUrl } from "@/lib/site";
@@ -38,24 +39,16 @@ function textParagraph(text: string): string {
   return `<p style="${P_STYLE}">${escapeHtml(text)}</p>`;
 }
 
-/** Renders one paragraph: escaped text with every keyword replaced by a link. Processes by position to avoid double-replace. */
+/** Renders one paragraph: escaped text with every keyword replaced by a link. */
 function paragraphToHtml(p: BriefParagraph): string {
-  const withIdx = p.keywords
-    .map((k) => ({ ...k, idx: p.text.indexOf(k.keyword) }))
-    .filter((k) => k.idx >= 0)
-    .sort((a, b) => a.idx - b.idx);
-  let lastEnd = 0;
-  const parts: string[] = [];
-  for (const k of withIdx) {
-    if (k.idx < lastEnd) continue;
-    parts.push(escapeHtml(p.text.slice(lastEnd, k.idx)));
-    parts.push(
-      `<a href="${escapeHtml(k.url)}" style="color:#00a87e;text-decoration:none;">${escapeHtml(k.keyword)}</a>`
-    );
-    lastEnd = k.idx + k.keyword.length;
-  }
-  parts.push(escapeHtml(p.text.slice(lastEnd)));
-  return `<p style="${P_STYLE}">${parts.join("")}</p>`;
+  const html = linkSegments(p.text, p.keywords)
+    .map(({ text, url }) =>
+      url === null
+        ? escapeHtml(text)
+        : `<a href="${escapeHtml(url)}" style="color:#00a87e;text-decoration:none;">${escapeHtml(text)}</a>`
+    )
+    .join("");
+  return `<p style="${P_STYLE}">${html}</p>`;
 }
 
 interface EmailLayout {

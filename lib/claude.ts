@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { isPublishableBrief } from "@/lib/brief-guard";
+import { findKeyword } from "@/lib/keywords";
 import type { BriefParagraph, ParagraphKeyword, Source } from "@/types";
 
 /**
@@ -26,10 +27,10 @@ function getAnthropic(): Anthropic {
 }
 
 function wordsBetween(text: string, kw1: string, kw2: string): number {
-  const i1 = text.toLowerCase().indexOf(kw1.toLowerCase());
-  const i2 = text.toLowerCase().indexOf(kw2.toLowerCase());
-  if (i1 === -1 || i2 === -1) return 999;
-  const [start, end] = i1 < i2 ? [i1 + kw1.length, i2] : [i2 + kw2.length, i1];
+  const a = findKeyword(text, kw1);
+  const b = findKeyword(text, kw2);
+  if (!a || !b) return 999;
+  const [start, end] = a.start < b.start ? [a.end, b.start] : [b.end, a.start];
   return text.slice(start, end).trim().split(/\s+/).length;
 }
 
@@ -39,8 +40,7 @@ export function validateParagraphs(paragraphs: BriefParagraph[], validUrls: stri
     const keywords = p.keywords.filter(
       (k) =>
         typeof k.keyword === "string" &&
-        k.keyword.length > 0 &&
-        p.text.toLowerCase().includes(k.keyword.toLowerCase()) &&
+        findKeyword(p.text, k.keyword) !== null &&
         validUrls.includes(k.url)
     );
     const kept: ParagraphKeyword[] = [];
