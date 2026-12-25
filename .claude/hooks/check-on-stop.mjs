@@ -74,6 +74,12 @@ const current = locate(input.cwd);
 const { root, gitDir } = current && current.gitDir === project?.gitDir ? current : (project ?? {});
 if (!root) throw new Error("not in a git repository");
 
+// A worktree of an older commit may not have the script yet.
+if (root !== project.root && !fs.existsSync(path.join(root, "scripts/check.mjs"))) {
+  console.log(JSON.stringify({ systemMessage: `Checks skipped: ${root} has no scripts/check.mjs.` }));
+  process.exit(0);
+}
+
 const passedDir = path.join(gitDir, "claude-check", "passed");
 const failuresDir = path.join(gitDir, "claude-check", "failures");
 fs.mkdirSync(passedDir, { recursive: true });
