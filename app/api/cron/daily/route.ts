@@ -1,18 +1,22 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { sendOwnerAlert } from "@/lib/alert";
 import { isCronAuthorized } from "@/lib/auth";
 import { isPublishableBrief } from "@/lib/brief-guard";
 import { fetchAllSources } from "@/lib/fetchAllSources";
 import { generateDailySummary } from "@/lib/claude";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { runDigest } from "@/lib/runDigest";
+import { digestProblem, runDigest } from "@/lib/runDigest";
 import { getTodayDateString } from "@/lib/date";
 import type { Source } from "@/types";
 import type { Json } from "@/types/supabase";
 
-// Brief + digest in one run. Claude is capped at ~100s (lib/claude.ts), leaving the rest
-// for RSS, storage and the digest (which sends ~2 emails/sec).
 export const maxDuration = 300;
+/**
+ * Stop starting digest batches here. Feeds take at most ~25s and Claude ~100s (lib/claude.ts); what
+ * follows the deadline is the last batch (with one retry) and the owner alert.
+ */
+const DIGEST_DEADLINE_MS = 250_000;
 
 /** Extract URLs from yesterday's brief sources for deduplication. */
 async function getYesterdayBriefUrls(): Promise<Set<string>> {
@@ -30,90 +34,98 @@ async function getYesterdayBriefUrls(): Promise<Set<string>> {
   return urls;
 }
 
+/** Drops stories already used yesterday, unless that would leave nothing. */
+function removeYesterdaysStories(sources: Source[], yesterdayUrls: Set<string>): Source[] {
+  const fresh = sources.filter((s) => !yesterdayUrls.has(s.url));
+  for (const name of new Set(sources.map((s) => s.sourceName))) {
+    const fetched = sources.filter((s) => s.sourceName === name).length;
+    const kept = fresh.filter((s) => s.sourceName === name).length;
+    console.info(`[sources] ${name}: ${fetched} fetched, ${fetched - kept} removed as yesterday's duplicates`);
+  }
+  if (fresh.length > 0) return fresh;
+  console.warn("[sources] everything was in yesterday's brief; using the full list");
+  return sources;
+}
+
+interface Outcome {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+/** The whole daily run. Anything the owner should know about is added to `problems`. */
+async function runDaily(startedAt: number, problems: string[]): Promise<Outcome> {
+  const fail = (error: string, status = 500): Outcome => {
+    problems.push(error);
+    return { status, body: { ok: false, error } };
+  };
+
+  const [{ sources, failures }, yesterdayUrls] = await Promise.all([
+    fetchAllSources(),
+    getYesterdayBriefUrls().catch(() => new Set<string>()),
+  ]);
+  problems.push(...failures.map((f) => `${f.name}: no items fetched (${f.reason})`));
+  if (sources.length === 0) return fail("No sources fetched", 502);
+
+  let brief: Awaited<ReturnType<typeof generateDailySummary>>;
+  try {
+    brief = await generateDailySummary(removeYesterdaysStories(sources, yesterdayUrls));
+  } catch (err) {
+    console.error("Cron error after Claude API call", err);
+    return fail(`Brief generation failed: ${err instanceof Error ? err.message : "unknown error"}`);
+  }
+  const { title, summary, paragraphs, usedSources } = brief;
+  if (!isPublishableBrief(title, paragraphs)) return fail("Generated brief failed the publish guard");
+
+  const today = getTodayDateString();
+  const { error: upsertError } = await getSupabaseAdmin()
+    .from("daily_briefs")
+    .upsert(
+      { date: today, title, summary, paragraphs: paragraphs as unknown as Json, sources: usedSources as unknown as Json },
+      { onConflict: "date" }
+    );
+  if (upsertError) {
+    console.error("Supabase upsert error", upsertError);
+    return fail(`Brief storage failed: ${upsertError.message}`);
+  }
+
+  // Publish the new brief right away instead of waiting for the ISR window.
+  revalidatePath("/");
+  revalidatePath("/brief/[date]", "page");
+  revalidatePath("/sitemap.xml");
+
+  // Run the digest immediately after the brief so the order is guaranteed (Vercel Hobby cron window).
+  const digestResult = await runDigest(startedAt + DIGEST_DEADLINE_MS);
+  const problem = digestProblem(digestResult);
+  if (problem) problems.push(problem);
+  const { ok, sent, skipped, failed, deferred, reason } = digestResult;
+
+  return {
+    status: ok ? 200 : 500,
+    body: {
+      ok,
+      date: today,
+      summaryLength: summary.length,
+      sourcesCount: usedSources.length,
+      failedSources: failures.map((f) => f.name),
+      digest: { sent, skipped, failed, deferred, reason },
+    },
+  };
+}
+
 export async function GET(request: Request) {
   if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const problems: string[] = [];
+  let outcome: Outcome;
   try {
-    // Fetch sources and yesterday's URLs in parallel — they're independent.
-    const [sourcesResult, yesterdayUrlsResult] = await Promise.all([
-      fetchAllSources().catch((err) => {
-        console.error("Cron error after RSS fetch", err);
-        throw err;
-      }),
-      getYesterdayBriefUrls().catch(() => new Set<string>()),
-    ]);
-
-    const sources = sourcesResult;
-
-    if (sources.length === 0) {
-      return NextResponse.json(
-        { error: "No sources fetched" },
-        { status: 502 }
-      );
-    }
-
-    const yesterdayUrls = yesterdayUrlsResult;
-    let sourcesToUse = sources.filter(
-      (s: Source) => !yesterdayUrls.has(s.url)
-    );
-    if (sourcesToUse.length === 0) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn("All sources duplicated from yesterday, using full list");
-      }
-      sourcesToUse = sources;
-    }
-
-    let result: Awaited<ReturnType<typeof generateDailySummary>>;
-    try {
-      result = await generateDailySummary(sourcesToUse);
-    } catch (err) {
-      console.error("Cron error after Claude API call", err);
-      throw new Error("Claude API failed");
-    }
-    const { title, summary, paragraphs, usedSources } = result;
-
-    if (!isPublishableBrief(title, paragraphs)) {
-      console.error("Cron rejected unpublishable brief");
-      throw new Error("Generated brief failed publish guard");
-    }
-
-    const today = getTodayDateString();
-    const { error: upsertError } = await getSupabaseAdmin()
-      .from("daily_briefs")
-      .upsert(
-        { date: today, title, summary, paragraphs: paragraphs as unknown as Json, sources: usedSources as unknown as Json },
-        { onConflict: "date" }
-      );
-    if (upsertError) {
-      console.error("Supabase upsert error", upsertError);
-      return NextResponse.json({ error: "Failed to store brief" }, { status: 500 });
-    }
-
-    // Publish the new brief right away instead of waiting for the ISR window.
-    revalidatePath("/");
-    revalidatePath("/brief/[date]", "page");
-    revalidatePath("/sitemap.xml");
-
-    // Run digest immediately after brief so order is guaranteed (Vercel Hobby cron window).
-    const digestResult = await runDigest();
-
-    return NextResponse.json({
-      ok: true,
-      date: today,
-      summaryLength: summary.length,
-      sourcesCount: usedSources.length,
-      digest:
-        digestResult.ok
-          ? { sent: digestResult.sent, failed: digestResult.failed }
-          : { message: digestResult.reason },
-    });
+    outcome = await runDaily(Date.now(), problems);
   } catch (err) {
     console.error("Cron error", err);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    problems.push("Daily run crashed; see the Vercel logs");
+    outcome = { status: 500, body: { ok: false, error: "Internal server error" } };
   }
+  await sendOwnerAlert(problems);
+  return NextResponse.json(outcome.body, { status: outcome.status });
 }

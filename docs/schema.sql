@@ -38,7 +38,9 @@ create table if not exists email_subscribers (
   unsubscribe_token text not null unique,
   unsubscribed_at timestamp with time zone,
   -- Set when the subscriber clicks the double opt-in link; digests only go to confirmed rows.
-  confirmed_at timestamp with time zone
+  confirmed_at timestamp with time zone,
+  -- Date of the last digest claimed for this subscriber; stops the same digest going out twice.
+  last_digest_date date
 );
 
 -- Explicit grants required for Data API (PostgREST/supabase-js) access

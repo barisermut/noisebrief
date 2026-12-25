@@ -99,25 +99,60 @@ function subscribedFooter(token: string): string {
   );
 }
 
+const SEND_TIMEOUT_MS = 8_000;
+const SEND_RETRY_DELAY_MS = 1_000;
+
+/** `maybeSent` is true when Resend may have accepted the email despite the error (timeout, 5xx, 409). */
+export class EmailSendError extends Error {
+  constructor(
+    message: string,
+    readonly maybeSent: boolean
+  ) {
+    super(message);
+  }
+}
+
+interface SendOptions {
+  headers?: Record<string, string>;
+  /** Resend drops repeats of the same key for 24 hours, which makes one retry safe. */
+  idempotencyKey?: string;
+}
+
 async function send(
   to: string,
   subject: string,
   html: string,
   label: string,
-  headers?: Record<string, string>
+  { headers, idempotencyKey }: SendOptions = {}
 ): Promise<void> {
-  const { error } = await getResendClient().emails.send({
-    from: EMAIL_FROM,
-    to: [to],
-    replyTo: EMAIL_REPLY_TO,
-    subject,
-    html,
-    headers,
-  });
-  if (error) {
-    console.error(`${label} send failed to=${maskEmail(to)}`, error.message);
-    throw new Error(error.message);
+  const client = getResendClient();
+  const attempts = idempotencyKey ? 2 : 1;
+  let maybeSent = false;
+  let message = "";
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, SEND_RETRY_DELAY_MS));
+    let retry = true;
+    try {
+      const { error } = await client.emails.send(
+        { from: EMAIL_FROM, to: [to], replyTo: EMAIL_REPLY_TO, subject, html, headers },
+        { idempotencyKey, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }
+      );
+      if (!error) return;
+      message = error.message;
+      const status = error.statusCode;
+      const rejected = status !== null && status >= 400 && status < 500 && status !== 409;
+      if (!rejected) maybeSent = true;
+      retry = !rejected || error.name === "rate_limit_exceeded";
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+      maybeSent = true;
+    }
+    if (!retry) break;
   }
+
+  console.error(`${label} send failed to=${maskEmail(to)}`, message);
+  throw new EmailSendError(message, maybeSent);
 }
 
 export interface DigestBrief {
@@ -126,7 +161,12 @@ export interface DigestBrief {
   date: string;
 }
 
-export async function sendDigestEmail(to: string, brief: DigestBrief, token: string): Promise<void> {
+export async function sendDigestEmail(
+  to: string,
+  brief: DigestBrief,
+  token: string,
+  idempotencyKey: string
+): Promise<void> {
   const d = new Date(brief.date + "T00:00:00Z");
   const shortDate = d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const html = renderEmail({
@@ -136,7 +176,10 @@ export async function sendDigestEmail(to: string, brief: DigestBrief, token: str
     cta: { href: getSiteUrl(), label: "View sources & past briefs →" },
     footerHtml: subscribedFooter(token),
   });
-  await send(to, `Noisebrief | ${shortDate} : ${brief.title}`, html, `Digest ${brief.date}`, unsubscribeHeaders(token));
+  await send(to, `Noisebrief | ${shortDate} : ${brief.title}`, html, `Digest ${brief.date}`, {
+    headers: unsubscribeHeaders(token),
+    idempotencyKey,
+  });
 }
 
 /** Sent once the subscriber confirms their address. */
@@ -146,7 +189,7 @@ export async function sendWelcomeEmail(to: string, token: string): Promise<void>
     heading: "You're in.",
     bodyHtml: [
       "Welcome to Noisebrief, your daily one-pager on what's happening in tech. No noise, no fluff. Just the signal that matters.",
-      "Every morning at around 8 AM UTC, we fetch the latest from Hacker News, TechCrunch, The Verge, Wired, and the best corners of Reddit, summarize it with AI, and send it straight to your inbox.",
+      "Every morning at around 8 AM UTC, we fetch the latest from Hacker News, TechCrunch, The Verge, and Wired, summarize it with AI, and send it straight to your inbox.",
       "Until then, you can read today's brief and browse past ones on the site.",
     ]
       .map(textParagraph)
@@ -154,7 +197,7 @@ export async function sendWelcomeEmail(to: string, token: string): Promise<void>
     cta: { href: getSiteUrl(), label: "Read today's brief →" },
     footerHtml: subscribedFooter(token),
   });
-  await send(to, "Welcome to Noisebrief.", html, "Welcome", unsubscribeHeaders(token));
+  await send(to, "Welcome to Noisebrief.", html, "Welcome", { headers: unsubscribeHeaders(token) });
 }
 
 /** Double opt-in: asks the address owner to confirm before any digest is sent. */
