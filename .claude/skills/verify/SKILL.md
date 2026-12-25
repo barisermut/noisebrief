@@ -12,12 +12,10 @@ description: Verify Noisebrief end to end without touching production - static c
 - Only report a check as passed if you ran it. Say what you couldn't test.
 
 ## a) Static checks
-These are independent, so run them in parallel:
+The first runs the typecheck, lint and tests, and reports all three even if one fails. The two are independent, so run them in parallel:
 
 ```bash
-npx tsc --noEmit
-npm run lint
-npm test
+node scripts/check.mjs
 node scripts/with-mock.mjs npm run build
 ```
 
@@ -29,6 +27,8 @@ Build first with the last command above: Next.js bakes `NEXT_PUBLIC_*` values in
 ```bash
 node scripts/with-mock.mjs npm start -- -p 3005
 ```
+
+The `noisebrief-mock-build-first` configuration in `.claude/launch.json` runs the same command. It doesn't build, so it needs the mock build too.
 
 The fake services run on http://127.0.0.1:54399, and http://127.0.0.1:54399/emails lists the emails the app tried to send. Only one `with-mock.mjs` can run at a time, so stop the app before building again and when you are done.
 
