@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!(await allowRequest(unsubscribeRatelimiter, request))) {
+  if (!(await allowRequest(unsubscribeRatelimiter, request, { failOpen: true }))) {
     return statusPage({ title: "Too many requests", message: "Please wait a moment and try again.", status: 429 });
   }
   const token = await readToken(request);
