@@ -15,8 +15,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npm run lint
-      - run: npm run test
+      # Typecheck, lint and tests.
+      - run: node scripts/check.mjs
       # Prerendering reads briefs from Supabase; the wrapper serves fake ones, so no secrets are needed.
       - run: node scripts/with-mock.mjs npm run build

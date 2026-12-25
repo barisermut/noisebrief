@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Edit(**/.claude/settings*.json)",
+      "Edit(**/.claude/hooks/**)",
+      "Edit(**/scripts/check.mjs)",
+      "Bash(git reset *--hard*)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout * .)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push -fu *)",
+      "Bash(git push -uf *)",
+      "Bash(git push * +*)",
+      "Bash(gh pr merge *)",
+      "Bash(vercel *--prod*)",
+      "Bash(vercel *--target*production*)",
+      "Bash(vercel promote *)",
+      "Bash(npx *vercel* --prod*)",
+      "Bash(npx *vercel* --target*production*)",
+      "Bash(npx *vercel* promote *)",
+      "Bash(supabase db push *)",
+      "Bash(supabase config push *)",
+      "Bash(supabase db reset *--linked*)",
+      "Bash(supabase db reset *--remote*)",
+      "Bash(supabase db reset *--db-url*)",
+      "Bash(supabase db reset *--project-ref*)",
+      "Bash(npx *supabase* db push *)",
+      "Bash(npx *supabase* config push *)",
+      "Bash(npx *supabase* db reset *--linked*)",
+      "Bash(npx *supabase* db reset *--remote*)",
+      "Bash(npx *supabase* db reset *--db-url*)",
+      "Bash(npx *supabase* db reset *--project-ref*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-on-stop.mjs"],
+            "timeout": 150,
+            "statusMessage": "Running checks if code changed"
+          }
+        ]
+      }
+    ]
+  }
+}

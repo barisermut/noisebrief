@@ -39,7 +39,7 @@ Verify end-to-end: `curl localhost:3000/api/brief/today` (returns the brief) and
 
 ### Lint / test / build
 
-- CI (`.github/workflows/ci.yml`, Node 22) runs `npx tsc --noEmit`, `npm run lint`, `npm test` and `node scripts/with-mock.mjs npm run build`.
+- CI (`.github/workflows/ci.yml`, Node 22) runs `node scripts/check.mjs` (typecheck, lint and tests) and `node scripts/with-mock.mjs npm run build`.
 - `npm run build` needs `.env.local`, because prerendering reads briefs from Supabase. Without it, build through `scripts/with-mock.mjs`.
 - Tests use the same fake services through `lib/test-utils.ts` and fail on any live request.
 - Feeds are listed in `lib/feeds.json`. Reddit is not one of them; `README.md` explains why.

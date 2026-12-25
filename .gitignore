@@ -50,6 +50,7 @@ next-env.d.ts
 .cursor/
 .cursorrules
 
-# Claude Code (local tooling; .claude/skills is committed)
+# Claude Code (local tooling; skills, hooks, settings.json and launch.json are committed)
+.claude/settings.local.json
 .claude/worktrees/
 .claude/email-preview/
