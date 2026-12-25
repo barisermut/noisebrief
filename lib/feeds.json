@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Hacker News",
+    "domain": "hnrss.org",
+    "url": "https://hnrss.org/frontpage",
+    "fallbackUrl": "https://news.ycombinator.com/rss"
+  },
+  { "name": "TechCrunch", "domain": "techcrunch.com", "url": "https://techcrunch.com/feed/" },
+  { "name": "The Verge", "domain": "theverge.com", "url": "https://www.theverge.com/rss/index.xml" },
+  { "name": "Wired", "domain": "wired.com", "url": "https://www.wired.com/feed/rss" }
+]

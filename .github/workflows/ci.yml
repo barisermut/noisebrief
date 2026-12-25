@@ -18,3 +18,5 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run test
+      # Prerendering reads briefs from Supabase; the wrapper serves fake ones, so no secrets are needed.
+      - run: node scripts/with-mock.mjs npm run build

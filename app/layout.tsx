@@ -16,7 +16,7 @@ const syne = Syne({
 
 const siteUrl = getSiteUrl();
 const description =
-  "Daily one-pager: what happened today in tech? AI-summarized from Hacker News, TechCrunch, The Verge, Wired, and Reddit.";
+  "Daily one-pager: what happened today in tech? AI-summarized from Hacker News, TechCrunch, The Verge, and Wired.";
 
 export const viewport: Viewport = {
   viewportFit: "cover",

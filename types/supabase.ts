@@ -47,6 +47,7 @@ export interface Database {
           unsubscribe_token: string;
           unsubscribed_at: string | null;
           confirmed_at: string | null;
+          last_digest_date: string | null;
         };
         Insert: {
           id?: string;
@@ -55,6 +56,7 @@ export interface Database {
           unsubscribe_token: string;
           unsubscribed_at?: string | null;
           confirmed_at?: string | null;
+          last_digest_date?: string | null;
         };
         Update: {
           id?: string;
@@ -63,6 +65,7 @@ export interface Database {
           unsubscribe_token?: string;
           unsubscribed_at?: string | null;
           confirmed_at?: string | null;
+          last_digest_date?: string | null;
         };
         Relationships: [];
       };

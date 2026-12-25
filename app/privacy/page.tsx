@@ -107,7 +107,7 @@ export default function PrivacyPage() {
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Noisebrief aggregates publicly available content from RSS feeds
-            including Hacker News, TechCrunch, The Verge, Wired, and Reddit. All
+            including Hacker News, TechCrunch, The Verge, and Wired. All
             content links back to the original source.
           </p>
         </section>
