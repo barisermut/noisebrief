@@ -1,7 +1,10 @@
 // Local stand-in for Supabase (PostgREST), Resend and the Claude API, on 127.0.0.1 only.
 // Used by the tests, the CI build and scripts/with-mock.mjs, so none of them can touch production.
 // It supports just the queries this app makes; an unknown filter fails loudly.
+import fs from "node:fs";
 import http from "node:http";
+
+const feeds = JSON.parse(fs.readFileSync(new URL("../lib/feeds.json", import.meta.url), "utf8"));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const day = (daysAgo) => new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
@@ -12,7 +15,7 @@ function fakeBrief(daysAgo, sourceNames) {
     title: `${name} sample story ${i}`,
     url: `https://example.com/${date}/${encodeURIComponent(name)}/${i}`,
     sourceName: name,
-    domain: name.startsWith("r/") ? "reddit.com" : "techcrunch.com",
+    domain: feeds.find((feed) => feed.name === name)?.domain ?? "reddit.com",
     publishedAt: `${date}T06:00:00.000Z`,
   });
   const sources = sourceNames.flatMap((name) => [1, 2, 3].map((i) => source(name, i)));
@@ -33,8 +36,8 @@ function fakeBrief(daysAgo, sourceNames) {
 
 /** Today's brief, yesterday's, and an older one that still has Reddit sources. */
 export function sampleBriefs() {
-  const feeds = ["Hacker News", "TechCrunch", "The Verge", "Wired"];
-  return [fakeBrief(0, feeds), fakeBrief(1, feeds), fakeBrief(40, ["r/technology", ...feeds])];
+  const names = feeds.map((feed) => feed.name);
+  return [fakeBrief(0, names), fakeBrief(1, names), fakeBrief(40, ["r/technology", ...names])];
 }
 
 function matches(row, column, expression) {
